@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "papyri-kraken-htr"
+version = "0.1.0"
+description = "Kraken HTR pipeline for 2nd-4th century CE early Christian Greek papyri (rich Leiden diplomatic uppercase NFD)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "Pillow>=10.0.0",
+    "numpy>=1.24.0",
+    "lxml>=4.9.0",
+    "rapidfuzz>=3.0.0",
+]
+
+[project.optional-dependencies]
+colab = [
+    "kraken>=7.1.0",
+    "ipywidgets>=8.0.0",
+    "matplotlib>=3.7.0",
+    "requests>=2.31.0",
+    "tqdm>=4.66.0",
+]
+dev = [
+    "pytest>=7.4.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["papyri_htr*"]

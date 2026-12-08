@@ -1,0 +1,409 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Curated Stage A (Greek biblical majuscule parchment codices) and Stage B (2nd-4th c. CE early Christian Greek papyri) catalog for non-commercial academic HTR training.",
+  "defaults": {
+    "target_max_width_px": 2400,
+    "jpeg_quality": 92,
+    "request_delay_sec": 1.0,
+    "stage_a_auto_align_min_similarity": 0.65,
+    "use_lunate_sigma": false
+  },
+  "pretrained_models": {
+    "ppocrv6_small": {
+      "name": "Kraken PP-OCRv6 (small) multilingual base model",
+      "zenodo_record_id": 21788405,
+      "filename_regex": "\\.(safetensors|mlmodel)$",
+      "hf_repo": "small-models-for-glam/kraken-ppocrv6-small",
+      "hf_fallback_url": "https://huggingface.co/small-models-for-glam/kraken-ppocrv6-small/resolve/main/ppocrv6_small.safetensors",
+      "requires_kraken": ">=7.1.0",
+      "non_binarized": true,
+      "enabled_by_default": true,
+      "notes": "Trained on 44 languages across 10 scripts including Greek; non-binarized 128px line input."
+    },
+    "ppocrv6_medium": {
+      "name": "Kraken PP-OCRv6 (medium) multilingual base model",
+      "zenodo_record_id": 21788410,
+      "filename_regex": "\\.(safetensors|mlmodel)$",
+      "hf_repo": "small-models-for-glam/kraken-ppocrv6-medium",
+      "hf_fallback_url": "https://huggingface.co/small-models-for-glam/kraken-ppocrv6-medium/resolve/main/ppocrv6_medium.safetensors",
+      "requires_kraken": ">=7.1.0",
+      "non_binarized": true,
+      "enabled_by_default": false,
+      "notes": "Higher-capacity 15.9M parameter variant; optional upgrade on L4/A100 GPUs."
+    }
+  },
+  "stage_a_majuscules": [
+    {
+      "manuscript_id": "GA05",
+      "name": "Codex Bezae Cantabrigiensis (Cambridge UL MS Nn.2.41)",
+      "century": "5th c. CE",
+      "columns": 1,
+      "ntvmr_doc_id": 20005,
+      "iiif_manifest": "https://cudl.lib.cam.ac.uk/iiif/MS-NN-00002-00041",
+      "tei_github_raw": "https://raw.githubusercontent.com/itsee-birmingham/codex-bezae/main/Bezae-Greek.xml",
+      "page_filter": "verso_only",
+      "max_folios": 45,
+      "license_note": "Images CC BY-NC 4.0 (Cambridge Digital Library); XML CC BY 3.0 (IGNTP/ITSEE)",
+      "enabled": true
+    },
+    {
+      "manuscript_id": "GA06",
+      "name": "Codex Claromontanus (BnF Grec 107)",
+      "century": "5th-6th c. CE",
+      "columns": 1,
+      "ntvmr_doc_id": 20006,
+      "iiif_manifest": "https://gallica.bnf.fr/iiif/ark:/12148/btv1b84683111/manifest.json",
+      "tei_github_raw": null,
+      "page_filter": "verso_only",
+      "max_folios": 40,
+      "license_note": "BnF Gallica public domain / non-commercial research IIIF; INTF/NTVMR CC BY TEI",
+      "enabled": true
+    },
+    {
+      "manuscript_id": "GA03",
+      "name": "Codex Vaticanus (BAV Vat.gr.1209)",
+      "century": "4th c. CE",
+      "columns": 3,
+      "ntvmr_doc_id": 20003,
+      "iiif_manifest": "https://digi.vatlib.it/iiif/MSS_Vat.gr.1209/manifest.json",
+      "tei_github_raw": null,
+      "page_filter": "all",
+      "max_folios": 30,
+      "license_note": "DigiVatLib personal research / study use only; INTF/NTVMR CC BY TEI",
+      "enabled": true
+    },
+    {
+      "manuscript_id": "GA032",
+      "name": "Codex Washingtonianus / Freer Gospels (Smithsonian F1906.274)",
+      "century": "4th-5th c. CE",
+      "columns": 1,
+      "ntvmr_doc_id": 20032,
+      "iiif_manifest": null,
+      "tei_github_raw": null,
+      "page_filter": "all",
+      "max_folios": 35,
+      "license_note": "Smithsonian Freer Gallery CC0 / INTF NTVMR open API images & TEI",
+      "enabled": true
+    },
+    {
+      "manuscript_id": "GA01",
+      "name": "Codex Sinaiticus",
+      "century": "4th c. CE",
+      "columns": 4,
+      "ntvmr_doc_id": 20001,
+      "iiif_manifest": null,
+      "tei_github_raw": null,
+      "page_filter": "all",
+      "max_folios": 15,
+      "license_note": "Codex Sinaiticus Project / INTF NTVMR CC BY-NC-SA 3.0",
+      "enabled": true
+    }
+  ],
+  "stage_b_papyri": {
+    "pinned_test_unseen_hands": [
+      "P45",
+      "P52",
+      "P90",
+      "P104",
+      "P115",
+      "POxy3528"
+    ],
+    "major_codices": [
+      {
+        "manuscript_id": "P46",
+        "name": "Chester Beatty II / P.Mich.inv.6238 (Pauline Epistles)",
+        "century": "c. 200 CE",
+        "ntvmr_doc_id": 10046,
+        "iiif_manifest": null,
+        "repository": "Chester Beatty Library / University of Michigan",
+        "max_folios": 45,
+        "split_role": "train_val_seen",
+        "license_note": "CC / Public domain (CBL & U. Michigan); INTF/NTVMR TEI",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P66",
+        "name": "Papyrus Bodmer II (Gospel of John)",
+        "century": "c. 200 CE",
+        "ntvmr_doc_id": 10066,
+        "iiif_manifest": null,
+        "repository": "Fondation Martin Bodmer (Bodmer Lab)",
+        "max_folios": 45,
+        "split_role": "train_val_seen",
+        "license_note": "Bodmer Lab / INTF NTVMR research use",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P75",
+        "name": "Papyrus Hanna 1 / Bodmer XIV-XV (Luke & John)",
+        "century": "early 3rd c. CE",
+        "ntvmr_doc_id": 10075,
+        "iiif_manifest": "https://digi.vatlib.it/iiif/MSS_Pap.Hanna.1(Mater.Verbi)/manifest.json",
+        "repository": "Biblioteca Apostolica Vaticana (Pap.Hanna.1)",
+        "max_folios": 35,
+        "split_role": "train_val_seen",
+        "license_note": "DigiVatLib personal research / study use; INTF/NTVMR TEI",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P72",
+        "name": "Papyrus Bodmer VII-VIII (Jude, 1-2 Peter)",
+        "century": "3rd-4th c. CE",
+        "ntvmr_doc_id": 10072,
+        "iiif_manifest": null,
+        "repository": "Biblioteca Apostolica Vaticana / Bodmer",
+        "max_folios": 20,
+        "split_role": "train_val_seen",
+        "license_note": "BAV / INTF NTVMR research use",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P47",
+        "name": "Chester Beatty III (Revelation)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10047,
+        "iiif_manifest": null,
+        "repository": "Chester Beatty Library",
+        "max_folios": 18,
+        "split_role": "train_val_seen",
+        "license_note": "Chester Beatty CC open access; INTF/NTVMR TEI",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P45",
+        "name": "Chester Beatty I (Gospels and Acts)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10045,
+        "iiif_manifest": null,
+        "repository": "Chester Beatty Library / ONB Vienna",
+        "max_folios": 25,
+        "split_role": "test_unseen_hands",
+        "license_note": "Chester Beatty CC open access; INTF/NTVMR TEI",
+        "enabled": true
+      }
+    ],
+    "oxyrhynchus_nt_fragments": [
+      {
+        "manuscript_id": "P1",
+        "name": "P.Oxy. I 2 (Matthew 1)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10001,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P4",
+        "name": "BnF Suppl. Gr. 1120 (Luke 1-6)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10004,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P5",
+        "name": "P.Oxy. II 208 + XV 1781 (John)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10005,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P13",
+        "name": "P.Oxy. IV 657 (Hebrews)",
+        "century": "3rd-4th c. CE",
+        "ntvmr_doc_id": 10013,
+        "max_folios": 10,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P15",
+        "name": "P.Oxy. VII 1008 (1 Corinthians)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10015,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P22",
+        "name": "P.Oxy. X 1228 (John 15-16)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10022,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P23",
+        "name": "P.Oxy. X 1229 (James 1)",
+        "century": "early 3rd c. CE",
+        "ntvmr_doc_id": 10023,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P27",
+        "name": "P.Oxy. XI 1355 (Romans 8-9)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10027,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P28",
+        "name": "P.Oxy. XIII 1596 (John 6)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10028,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P37",
+        "name": "P.Mich.inv. 1570 (Matthew 26)",
+        "century": "3rd-4th c. CE",
+        "ntvmr_doc_id": 10037,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P39",
+        "name": "P.Oxy. XV 1780 (John 8)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10039,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P52",
+        "name": "P.Ryl.Gk. 457 (John 18)",
+        "century": "2nd c. CE",
+        "ntvmr_doc_id": 10052,
+        "max_folios": 4,
+        "split_role": "test_unseen_hands",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P64",
+        "name": "Magdalen Papyrus (Matthew 26)",
+        "century": "2nd-3rd c. CE",
+        "ntvmr_doc_id": 10064,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P77",
+        "name": "P.Oxy. XXXIV 2683 (Matthew 23)",
+        "century": "2nd-3rd c. CE",
+        "ntvmr_doc_id": 10077,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P90",
+        "name": "P.Oxy. L 3523 (John 18-19)",
+        "century": "2nd c. CE",
+        "ntvmr_doc_id": 10090,
+        "max_folios": 4,
+        "split_role": "test_unseen_hands",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P104",
+        "name": "P.Oxy. LXIV 4404 (Matthew 21)",
+        "century": "late 2nd c. CE",
+        "ntvmr_doc_id": 10104,
+        "max_folios": 4,
+        "split_role": "test_unseen_hands",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P115",
+        "name": "P.Oxy. LXVI 4499 (Revelation)",
+        "century": "3rd-4th c. CE",
+        "ntvmr_doc_id": 10115,
+        "max_folios": 4,
+        "split_role": "test_unseen_hands",
+        "enabled": true
+      }
+    ],
+    "dclp_christian_papyri": [
+      {
+        "manuscript_id": "POxy3528",
+        "name": "P.Oxy. L 3528 (Shepherd of Hermas, Similitudes 9.20-22)",
+        "century": "late 2nd / early 3rd c. CE",
+        "figshare_article_id": 21173971,
+        "idp_rel_path": "DCLP/60/60187.xml",
+        "tm_id": 60187,
+        "split_role": "test_unseen_hands",
+        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy3527",
+        "name": "P.Oxy. L 3527 (Shepherd of Hermas, Similitudes 8.4-5)",
+        "century": "early 3rd c. CE",
+        "figshare_article_id": 21173968,
+        "idp_rel_path": "DCLP/60/60190.xml",
+        "tm_id": 60190,
+        "split_role": "train_val_seen",
+        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4706",
+        "name": "P.Oxy. LXIX 4706 (Shepherd of Hermas, Visiones & Mandata)",
+        "century": "2nd-3rd c. CE",
+        "figshare_article_id": 21179713,
+        "idp_rel_path": "DCLP/60/60198.xml",
+        "tm_id": 60198,
+        "split_role": "train_val_seen",
+        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy1828",
+        "name": "P.Oxy. XV 1828 (Shepherd of Hermas, Similitudines 6.5)",
+        "century": "3rd c. CE",
+        "figshare_article_id": 21133069,
+        "idp_rel_path": "DCLP/60/60205.xml",
+        "tm_id": 60205,
+        "split_role": "train_val_seen",
+        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy5306",
+        "name": "P.Oxy. LXXXII 5306 (Christian Amulet for Eulogia)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21186205,
+        "idp_rel_path": null,
+        "tm_id": 94752,
+        "split_role": "train_val_seen",
+        "license_note": "University of Oxford SDS / EES research use",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy3857",
+        "name": "P.Oxy. LVI 3857 (Christian Letter of Recommendation)",
+        "century": "4th c. CE",
+        "figshare_article_id": null,
+        "idp_rel_path": "DDB_EpiDoc_XML/p.oxy/p.oxy.56/p.oxy.56.3857.xml",
+        "tm_id": 33598,
+        "split_role": "train_val_seen",
+        "license_note": "DDbDP / papyri.info CC BY 3.0 (XML; pair with local/manual or Oxford SDS image if matched)",
+        "enabled": true
+      }
+    ]
+  }
+}

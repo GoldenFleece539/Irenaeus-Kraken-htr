@@ -1,0 +1,39 @@
+{
+  "schema_name": "early-christian-greek-papyri-leiden-uppercase-nfd",
+  "version": "1.0.0",
+  "unicode_normalization": "NFD",
+  "script_direction": "LTR",
+  "scriptio_continua": true,
+  "description": "Strict diplomatic uppercase Greek NFD transcription schema for 2nd-4th c. CE early Christian papyri.",
+  "canonical_sigma": "Σ",
+  "lunate_sigma_option": "Ϲ",
+  "base_alphabet": [
+    "Α", "Β", "Γ", "Δ", "Ε", "Ζ", "Η", "Θ",
+    "Ι", "Κ", "Λ", "Μ", "Ν", "Ξ", "Ο", "Π",
+    "Ρ", "Σ", "Τ", "Υ", "Φ", "Χ", "Ψ", "Ω"
+  ],
+  "numeral_letters_optional": ["Ϛ", "Ϙ", "Ϡ"],
+  "combining_marks": {
+    "underdot": "\u0323",
+    "overline": "\u0304",
+    "diaeresis": "\u0308"
+  },
+  "scribal_punctuation": {
+    "high_stop": "·",
+    "apostrophe": "ʼ",
+    "paragraphos": "—",
+    "diple": "›"
+  },
+  "damage_and_lacuna_tokens": {
+    "physical_lacuna": "…",
+    "illegible_trace": "."
+  },
+  "rules": {
+    "strip_editorial_spaces": true,
+    "strip_polytonic_accents_and_breathings": true,
+    "strip_supplied_restorations_inside_brackets": true,
+    "preserve_nomina_sacra_abbreviations_and_overlines": true,
+    "preserve_underdots_for_uncertain_visible_letters": true,
+    "collapse_adjacent_lacuna_markers": true
+  }
+}
