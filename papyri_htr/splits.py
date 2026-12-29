@@ -150,3 +150,38 @@ def write_split_manifests(
     summary_path.write_text(json.dumps(summary_payload, indent=2, ensure_ascii=False), encoding="utf-8")
     paths["summary"] = summary_path
     return paths
+
+
+def build_stage_a_splits(
+    xml_paths: Sequence[str | Path],
+    *,
+    val_fraction: float = 0.12,
+    seed: int = 42,
+) -> tuple[list[str], list[str]]:
+    """Split Stage A PAGE XML folios into ``(train_xml_paths, val_xml_paths)`` without folio leakage.
+
+    Stratifies per manuscript prefix (``<ms_id>_<folio>.xml``) so every multi-folio
+    majuscule codex contributes to both training and validation.
+    """
+    rng = random.Random(seed)
+    by_ms: dict[str, list[Path]] = {}
+    for xp in xml_paths:
+        p = Path(xp)
+        ms_id = p.stem.split("_")[0]
+        by_ms.setdefault(ms_id, []).append(p)
+
+    train_out: list[str] = []
+    val_out: list[str] = []
+    for ms_id in sorted(by_ms.keys()):
+        folios = sorted(by_ms[ms_id], key=lambda p: p.name)
+        if len(folios) <= 1:
+            train_out.extend(str(p) for p in folios)
+            continue
+        shuffled = list(folios)
+        rng.shuffle(shuffled)
+        n_val = max(1, int(round(len(shuffled) * val_fraction)))
+        n_val = min(n_val, len(shuffled) - 1)
+        val_out.extend(str(p) for p in sorted(shuffled[:n_val], key=lambda p: p.name))
+        train_out.extend(str(p) for p in sorted(shuffled[n_val:], key=lambda p: p.name))
+    return train_out, val_out
+

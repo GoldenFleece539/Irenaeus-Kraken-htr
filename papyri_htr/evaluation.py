@@ -36,6 +36,7 @@ from .normalization import (
     NormalizationConfig,
     normalize_leiden_diplomatic,
     strip_to_base_letters,
+    validate_alphabet,
 )
 
 
@@ -77,18 +78,30 @@ class DualCERReport:
     total_gt_base_letters: int
     category_metrics: dict[str, TokenCategoryMetric] = field(default_factory=dict)
     top_confusions: list[tuple[str, str, int]] = field(default_factory=list)
+    out_of_alphabet_chars: dict[str, int] = field(default_factory=dict)
 
     def to_markdown(self) -> str:
+        full_acc = max(0.0, (1.0 - self.full_diplomatic_cer_nfd) * 100)
+        base_acc = max(0.0, (1.0 - self.base_letter_cer) * 100)
+        ooa_total = sum(self.out_of_alphabet_chars.values())
+        ooa_summary = (
+            "0 (100% Greek Leiden compliant)"
+            if ooa_total == 0
+            else f"{ooa_total} ({', '.join(f'{repr(k)}:{v}' for k, v in sorted(self.out_of_alphabet_chars.items())[:8])})"
+        )
         lines = [
             f"### Evaluation Report: `{self.split_name}` ({self.num_lines} lines)",
             "",
             "| Metric | Value |",
             "| :--- | ---: |",
+            f"| **Full Rich-Diplomatic Accuracy (100% - CER NFD)** | **{full_acc:.2f}%** |",
             f"| **Full Rich-Diplomatic CER (NFD)** | **{self.full_diplomatic_cer_nfd * 100:.2f}%** |",
             f"| Full Rich-Diplomatic CER (NFC) | {self.full_diplomatic_cer_nfc * 100:.2f}% |",
+            f"| **Base-Letter-Only Accuracy (24 Greek letters)** | **{base_acc:.2f}%** |",
             f"| **Base-Letter-Only CER (24 Greek letters)** | **{self.base_letter_cer * 100:.2f}%** |",
             f"| Exact Line Match (Full Diplomatic) | {self.exact_line_match_rate * 100:.2f}% |",
             f"| Exact Line Match (Base Letters) | {self.base_exact_line_match_rate * 100:.2f}% |",
+            f"| Out-of-Alphabet Predicted Chars (raw) | {ooa_summary} |",
             f"| Ground-Truth Chars (NFD / Base) | {self.total_gt_chars_nfd} / {self.total_gt_base_letters} |",
             "",
             "#### Per-Category Leiden & Scribal Mark Breakdown",
@@ -182,8 +195,12 @@ def evaluate_predictions(
     }
     cat_totals = {k: [0, 0, 0] for k in categories}
     confusions: Counter[tuple[str, str]] = Counter()
+    ooa_chars: Counter[str] = Counter()
 
     for raw_gt, raw_pred in zip(ground_truths, predictions):
+        for ch, cnt in validate_alphabet([raw_pred], config=config).items():
+            ooa_chars[ch] += cnt
+
         gt_nfd = normalize_leiden_diplomatic(raw_gt, config=config, is_plain_leiden=False)
         pred_nfd = normalize_leiden_diplomatic(raw_pred, config=config, is_plain_leiden=False)
 
@@ -249,4 +266,5 @@ def evaluate_predictions(
         total_gt_base_letters=total_chars_base,
         category_metrics=cat_metrics,
         top_confusions=top_conf,
+        out_of_alphabet_chars=dict(ooa_chars),
     )

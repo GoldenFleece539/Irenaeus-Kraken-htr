@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+build/
+.venv/
+
+# Large local datasets & intermediate training artifacts (stored on Google Drive)
+data/
+pretrained/
+checkpoints/
+inference_input/
+inference_output/
+*.ckpt
+*.arrow
+
+# OS / editor
+.DS_Store
+.ipynb_checkpoints/

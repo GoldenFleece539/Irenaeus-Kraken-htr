@@ -150,7 +150,12 @@ def transcribe_papyrus_image(
     seg_model = vgsl.TorchVGSLModel.load_model(str(seg_model_path)) if seg_model_path else None
     seg_result = blla.segment(im, model=seg_model, device=device)
 
-    rec_predict = load_kraken_recognizer(rec_model_path, device=device)
+    rec_predict = load_kraken_recognizer(
+        rec_model_path,
+        device=device,
+        config=config,
+        restrict_to_greek=True,
+    )
     preds = rec_predict(im, seg_result)
 
     raw_lines: list[PageLine] = []
@@ -164,6 +169,11 @@ def transcribe_papyrus_image(
         )
         text = rec.prediction or ""
         if config is not None:
+            from .normalization import fold_visual_homoglyphs_to_greek
+
+            text = fold_visual_homoglyphs_to_greek(
+                text, use_lunate_sigma=config.use_lunate_sigma
+            )
             text = normalize_leiden_diplomatic(text, config=config, is_plain_leiden=False)
         raw_lines.append(
             PageLine(

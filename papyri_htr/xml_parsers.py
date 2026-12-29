@@ -100,8 +100,57 @@ def _extract_tei_stream(
     """Recursively traverse EpiDoc / INTF TEI XML into line-segmented diplomatic streams."""
     tag = _local_name(elem.tag)
 
-    # Skip pure editorial metadata / notes / apparatus / expansions / normalizations
-    if tag in {"note", "teiHeader", "front", "back", "ex", "reg", "corr", "fw"}:
+    # Skip pure editorial metadata / notes / apparatus / expansions / normalizations / headers
+    if tag in {"note", "teiHeader", "front", "back", "ex", "reg", "corr", "fw", "head"}:
+        return
+
+    # EpiDoc <div type="textpart" n="r|v|..." subtype="side|page|folio|fragment|column|col">
+    if tag == "div" and (elem.attrib.get("type") or "").lower() == "textpart":
+        subtype = (elem.attrib.get("subtype") or "").lower()
+        n_attr = (elem.attrib.get("n") or "").strip()
+        n_low = n_attr.lower()
+        if subtype in {"column", "col"} and n_attr:
+            if state["started"]:
+                lines_out.append(
+                    {
+                        "page_id": str(state["page_id"]),
+                        "column_id": str(state["column_id"]),
+                        "line_number": str(state["line_number"]),
+                        "raw": "".join(state["buf"]),
+                    }
+                )
+                state["started"] = False
+            state["buf"] = []
+            state["column_id"] = n_attr
+        elif (
+            subtype in {"side", "page", "folio", "fragment"}
+            or n_low in {"r", "v", "recto", "verso", "front", "back", "a", "b"}
+        ):
+            if state["started"]:
+                lines_out.append(
+                    {
+                        "page_id": str(state["page_id"]),
+                        "column_id": str(state["column_id"]),
+                        "line_number": str(state["line_number"]),
+                        "raw": "".join(state["buf"]),
+                    }
+                )
+                state["started"] = False
+            state["buf"] = []
+            if n_low in {"r", "recto", "front", "a"}:
+                state["page_id"] = "r"
+            elif n_low in {"v", "verso", "back", "b"}:
+                state["page_id"] = "v"
+            elif subtype == "fragment" and n_attr:
+                state["page_id"] = f"fr{n_attr}"
+            elif n_attr:
+                state["page_id"] = n_attr
+            state["column_id"] = "1"
+        elif subtype == "col" and n_attr:
+            state["column_id"] = n_attr
+        # Continue traversing inside the textpart div
+        for child in elem:
+            _extract_tei_stream(child, lines_out=lines_out, state=state, config=config)
         return
 
     # Skip editorial deletions that represent text no longer on the papyrus unless erasure
@@ -164,7 +213,7 @@ def _extract_tei_stream(
     # Supplied editorial restorations inside physical lacunae -> NEVER emit supplied letters!
     if tag == "supplied":
         reason = (elem.attrib.get("reason") or "lost").lower()
-        if reason in {"lost", "lacuna", "undefined", ""}:
+        if reason in {"lost", "lacuna", "undefined", "unspecified", "illegible", ""}:
             if config.keep_lacuna_marker:
                 state["buf"].append(LACUNA_MARKER)
         # If reason == "omitted" (editor thinks scribe forgot it), emit nothing (not on papyrus)
@@ -211,15 +260,27 @@ def _extract_tei_stream(
                 _extract_tei_stream(child, lines_out=lines_out, state=state, config=config)
         return
 
-    # Apparatus: take lemma (<lem>) or first reading
+    # Apparatus: INTF NTVMR uses <rdg type="orig" hand="firsthand">; EpiDoc uses <lem>.
+    # Prefer firsthand/orig reading, then <lem>, then first <rdg> fallback.
     if tag == "app":
-        lem = None
+        preferred_app = None
+        lem_elem = None
+        first_rdg = None
         for child in elem:
-            if _local_name(child.tag) == "lem":
-                lem = child
-                break
-        if lem is not None:
-            _extract_tei_stream(lem, lines_out=lines_out, state=state, config=config)
+            ctag = _local_name(child.tag)
+            if ctag == "rdg":
+                if first_rdg is None:
+                    first_rdg = child
+                rtype = (child.attrib.get("type") or "").lower()
+                hand = (child.attrib.get("hand") or "").lower()
+                if rtype == "orig" or hand == "firsthand":
+                    preferred_app = child
+                    break
+            elif ctag == "lem" and lem_elem is None:
+                lem_elem = child
+        chosen = preferred_app if preferred_app is not None else (lem_elem if lem_elem is not None else first_rdg)
+        if chosen is not None:
+            _extract_tei_stream(chosen, lines_out=lines_out, state=state, config=config)
         return
 
     # Punctuation element in INTF / TEI

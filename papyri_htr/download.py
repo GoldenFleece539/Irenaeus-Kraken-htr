@@ -26,6 +26,8 @@ import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageOps
 
+Image.MAX_IMAGE_PIXELS = max(getattr(Image, "MAX_IMAGE_PIXELS", 250_000_000) or 250_000_000, 250_000_000)
+
 from .normalization import NormalizationConfig, normalize_leiden_diplomatic, validate_alphabet
 from .xml_parsers import (
     TEI_NS,
@@ -107,7 +109,9 @@ class NTVMRPage:
     page_id: str
     folio: str
     image_url: str | None = None
+    fallback_urls: tuple[str, ...] = ()
     tei_url: str | None = None
+    has_transcription: bool = True
     metadata: dict[str, str] = field(default_factory=dict)
 
 
@@ -374,6 +378,7 @@ def download_and_resize_image(
     jpeg_quality: int = 92,
     session=None,
     fallback_urls: Sequence[str] = (),
+    crop_half: str | None = None,
     overwrite: bool = False,
     timeout: float = 60.0,
 ) -> tuple[Path, bool]:
@@ -417,6 +422,11 @@ def download_and_resize_image(
                     im = bg
                 elif im.mode != "RGB":
                     im = im.convert("RGB")
+
+                if crop_half == "left":
+                    im = im.crop((0, 0, max(1, im.width // 2), im.height))
+                elif crop_half == "right":
+                    im = im.crop((im.width // 2, 0, im.width, im.height))
 
                 if max_width > 0 and im.width > max_width:
                     new_h = max(1, round(im.height * (max_width / im.width)))
@@ -598,10 +608,12 @@ _RE_FOLIO_EXTRACT = re.compile(
 
 
 def normalize_folio_key(raw: str) -> str:
-    """Normalize folio/page labels like ``'fol. 001v (Mt 1)'`` or ``'f12 verso'`` -> ``'1v'``, ``'12v'``."""
+    """Normalize folio/page labels like ``'fol. 001v (Mt 1)'``, ``'1A.7r'``, or ``'f12 verso'`` -> ``'1v'``, ``'7r'``, ``'12v'``."""
     text = (raw or "").strip().lower()
     if not text:
         return ""
+    # Strip DigiVatLib glass-plate / frame prefixes such as "1A.7r" or "12B.3v"
+    text = re.sub(r"^\s*\d+[a-z]\.\s*", "", text)
     text = text.replace("_", " ").replace("-", " ")
     text = re.sub(r"\brecto\b", "r", text)
     text = re.sub(r"\bverso\b", "v", text)
@@ -649,7 +661,8 @@ def match_folio_to_canvas(
         re.IGNORECASE,
     )
     for cv in canvases:
-        cleaned = re.sub(r"\brecto\b", "r", re.sub(r"\bverso\b", "v", cv.label.lower()))
+        cleaned = re.sub(r"^\s*\d+[a-z]\.\s*", "", cv.label.lower())
+        cleaned = re.sub(r"\brecto\b", "r", re.sub(r"\bverso\b", "v", cleaned))
         if token_pat.search(cleaned):
             return cv
 
@@ -657,10 +670,46 @@ def match_folio_to_canvas(
     if not target.endswith(("r", "v")):
         num_pat = re.compile(rf"(?:^|[^0-9])0*{re.escape(target)}(?:$|[^0-9])")
         for cv in canvases:
-            if num_pat.search(cv.label):
+            cleaned = re.sub(r"^\s*\d+[a-z]\.\s*", "", cv.label.lower())
+            if num_pat.search(cleaned):
                 return cv
 
     return None
+
+
+def match_folio_to_canvas_with_crop(
+    folio: str,
+    canvases: Sequence[IIIFCanvas],
+    *,
+    bifolium_split: bool = False,
+) -> tuple[IIIFCanvas | None, str | None]:
+    """Match a folio/page to an IIIF canvas, returning ``(canvas, crop_half)``.
+
+    When ``bifolium_split=True``, DigiVatLib bifolium labels like ``'12-1'`` or
+    ``'30-15'`` match the left half (``crop_half='left'``) for ``'12'`` and the
+    right half (``crop_half='right'``) for ``'1'``, while single-page canvases
+    like ``'13'`` return ``crop_half=None``.
+    """
+    if bifolium_split:
+        target = normalize_folio_key(folio)
+        if target:
+            # First check exact single-page canvases (e.g. '13', '14')
+            for cv in canvases:
+                lbl = (cv.label or "").strip()
+                if "-" not in lbl and normalize_folio_key(lbl) == target:
+                    return cv, None
+            # Next check bifolium spreads like '12-1' or '2-11'
+            for cv in canvases:
+                m = re.match(r"^\s*0*(\d+[rv]?)\s*-\s*0*(\d+[rv]?)\s*$", (cv.label or "").strip(), re.IGNORECASE)
+                if not m:
+                    continue
+                left_key = normalize_folio_key(m.group(1))
+                right_key = normalize_folio_key(m.group(2))
+                if target == left_key:
+                    return cv, "left"
+                if target == right_key:
+                    return cv, "right"
+    return match_folio_to_canvas(folio, canvases), None
 
 
 # ---------------------------------------------------------------------------
@@ -682,7 +731,10 @@ def _page_matches_filter(folio_label: str, page_filter: str) -> bool:
 
 
 def _extract_ntvmr_page_list(data: Any) -> list[dict[str, Any]]:
-    """Unwrap nested NTVMR JSON response structures into a list of page dicts."""
+    """Unwrap nested NTVMR JSON response structures (including ``data.manuscript``) into page dicts."""
+    if isinstance(data, dict) and isinstance(data.get("data"), dict):
+        data = data["data"]
+
     raw_pages: Any = None
     if isinstance(data, list):
         raw_pages = data
@@ -725,12 +777,48 @@ def _extract_ntvmr_page_list(data: Any) -> list[dict[str, Any]]:
     return [p for p in raw_pages if isinstance(p, dict)]
 
 
-def _pick_non_csntm_image_url(page_obj: dict[str, Any], doc_id: int, page_id: str) -> str | None:
+def _is_protected_or_csntm_image(item: dict[str, Any]) -> bool:
+    """Return True if an NTVMR image entry is CSNTM-restricted or a protected placeholder."""
+    if item.get("protected") is True or str(item.get("protected", "")).lower() == "true":
+        return True
+    src = str(
+        item.get("source", "")
+        or item.get("provider", "")
+        or item.get("repository", "")
+        or item.get("attribution", "")
+    ).lower()
+    if "csntm" in src:
+        return True
+    for k in ("uri", "url", "imageURL", "imageUrl", "webFriendlyURL", "iiif"):
+        val = str(item.get(k) or "").lower()
+        if _is_csntm_url(val) or "protected1.png" in val or "protected2.png" in val or "/images/protected" in val:
+            return True
+    return False
+
+
+def _pick_non_csntm_image_urls(page_obj: dict[str, Any], doc_id: int, page_id: str) -> tuple[str | None, tuple[str, ...]]:
+    """Extract ``(primary_url, fallback_urls)`` preferring NTVMR ``webFriendlyURL`` over 404-prone ``full`` URIs."""
     candidates: list[str] = []
-    for k in ("imageURL", "imageUrl", "image_url", "zoomUrl", "iiifUrl", "url", "uri"):
-        val = page_obj.get(k)
-        if isinstance(val, str) and val.startswith(("http://", "https://")):
-            candidates.append(val)
+
+    def _add(u: str | None) -> None:
+        if not isinstance(u, str):
+            return
+        u = u.strip()
+        if not u.startswith(("http://", "https://")):
+            return
+        if _is_csntm_url(u) or "protected1.png" in u.lower() or "protected2.png" in u.lower() or "/images/protected" in u.lower():
+            return
+        # On ntmss.info, /images/webfriendly/ reliably serves HTTP 200 whereas /images/full/ often 404s.
+        if "ntmss.info/images/full/" in u:
+            wf = u.replace("ntmss.info/images/full/", "ntmss.info/images/webfriendly/")
+            if wf not in candidates:
+                candidates.append(wf)
+        if u not in candidates:
+            candidates.append(u)
+
+    # Top-level direct URLs if present
+    for k in ("webFriendlyURL", "imageURL", "imageUrl", "image_url", "zoomUrl", "iiifUrl", "url", "uri"):
+        _add(page_obj.get(k))
 
     img_field = page_obj.get("image") or page_obj.get("images")
     if isinstance(img_field, dict) and "image" in img_field:
@@ -738,46 +826,39 @@ def _pick_non_csntm_image_url(page_obj: dict[str, Any], doc_id: int, page_id: st
     if isinstance(img_field, dict):
         img_field = [img_field]
 
-    has_non_csntm_image_entry = False
+    has_open_image_id = False
     if isinstance(img_field, list):
         for item in img_field:
-            if isinstance(item, str) and item.startswith(("http://", "https://")):
-                if not _is_csntm_url(item):
-                    has_non_csntm_image_entry = True
-                    candidates.append(item)
+            if isinstance(item, str):
+                _add(item)
             elif isinstance(item, dict):
-                src = str(
-                    item.get("source", "")
-                    or item.get("provider", "")
-                    or item.get("repository", "")
-                ).lower()
-                if "csntm" in src:
+                if _is_protected_or_csntm_image(item):
                     continue
-                found_url = False
-                for k in ("uri", "url", "imageURL", "imageUrl", "iiif"):
-                    u = item.get(k)
-                    if isinstance(u, str) and u.startswith(("http://", "https://")):
-                        if not _is_csntm_url(u):
-                            has_non_csntm_image_entry = True
-                            candidates.append(u)
-                            found_url = True
-                if not found_url and (item.get("imageID") or item.get("imageId")):
-                    has_non_csntm_image_entry = True
+                before = len(candidates)
+                # Prefer webFriendlyURL first, then uri/url
+                for k in ("webFriendlyURL", "iiif", "uri", "url", "imageURL", "imageUrl"):
+                    _add(item.get(k))
+                if len(candidates) == before and (item.get("imageID") or item.get("imageId")):
+                    has_open_image_id = True
 
-    for cand in candidates:
-        if not _is_csntm_url(cand):
-            return cand
+    if candidates:
+        return candidates[0], tuple(candidates[1:])
 
-    # If page metadata explicitly indicates NTVMR hosted open image without CSNTM-only flag
     if (
-        has_non_csntm_image_entry
+        has_open_image_id
         or page_obj.get("hasImage") is True
         or page_obj.get("ntvmrImage") is True
         or page_obj.get("imageID")
         or page_obj.get("imageId")
     ):
-        return f"{NTVMR_BASE}/image/get/?docID={doc_id}&pageID={page_id}"
-    return None
+        return f"{NTVMR_BASE}/image/get/?docID={doc_id}&pageID={page_id}", ()
+    return None, ()
+
+
+def _pick_non_csntm_image_url(page_obj: dict[str, Any], doc_id: int, page_id: str) -> str | None:
+    """Backward-compatible wrapper returning only the primary open non-CSNTM image URL."""
+    primary, _ = _pick_non_csntm_image_urls(page_obj, doc_id, page_id)
+    return primary
 
 
 def fetch_ntvmr_manuscript_pages(
@@ -787,14 +868,24 @@ def fetch_ntvmr_manuscript_pages(
     delay_sec: float = 1.0,
     page_filter: str = "all",
 ) -> list[NTVMRPage]:
-    """Query INTF NTVMR page metadata for ``doc_id`` (JSON with XML fallback)."""
+    """Query INTF NTVMR page metadata for ``doc_id`` (JSON with XML fallback).
+
+    NOTE: NTVMR rejects ``detail=page`` by returning an HTTP 200 HTML API help page;
+    omitting ``detail`` returns full page/image/transcription JSON metadata.
+    """
     sess = session or _create_http_session()
-    url = f"{NTVMR_BASE}/metadata/manuscript/get/?docID={int(doc_id)}&detail=page&format=json"
+    url = f"{NTVMR_BASE}/metadata/manuscript/get/?docID={int(doc_id)}&format=json"
     if delay_sec > 0:
         time.sleep(delay_sec)
     resp = _http_get(sess, url)
     _check_status(resp, url)
     raw_text = _resp_text(resp).strip()
+
+    low_head = raw_text[:200].lower()
+    if low_head.startswith(("<!doctype html", "<html")):
+        raise RuntimeError(
+            f"NTVMR returned HTML help/error page instead of JSON/XML for docID={doc_id} ({url})"
+        )
 
     pages: list[NTVMRPage] = []
 
@@ -808,8 +899,13 @@ def fetch_ntvmr_manuscript_pages(
             folio = str(p.get("folio") or p.get("pageName") or p.get("name") or pid).strip()
             if not _page_matches_filter(folio, page_filter):
                 continue
-            img_url = _pick_non_csntm_image_url(p, int(doc_id), pid)
+            img_url, fb_urls = _pick_non_csntm_image_urls(p, int(doc_id), pid)
             tei_url = f"{NTVMR_BASE}/transcript/get/?docID={int(doc_id)}&pageID={pid}&format=teiraw"
+            has_tr = bool(
+                p.get("transcriptions")
+                or p.get("hasTranscription")
+                or p.get("transcript")
+            )
             meta = {str(k): str(v) for k, v in p.items() if isinstance(v, (str, int, float, bool))}
             pages.append(
                 NTVMRPage(
@@ -817,7 +913,9 @@ def fetch_ntvmr_manuscript_pages(
                     page_id=pid,
                     folio=folio,
                     image_url=img_url,
+                    fallback_urls=fb_urls,
                     tei_url=tei_url,
+                    has_transcription=has_tr,
                     metadata=meta,
                 )
             )
@@ -836,14 +934,17 @@ def fetch_ntvmr_manuscript_pages(
         if not _page_matches_filter(folio, page_filter):
             continue
         img_url = None
+        fb_list: list[str] = []
         for child in p_el:
             ctag = child.tag.split("}")[-1].lower()
             if ctag == "image":
                 src = (child.attrib.get("source") or "").lower()
-                uri = child.attrib.get("uri") or child.attrib.get("url")
-                if uri and "csntm" not in src and not _is_csntm_url(uri):
-                    img_url = uri
-                    break
+                uri = child.attrib.get("webFriendlyURL") or child.attrib.get("uri") or child.attrib.get("url")
+                if uri and "csntm" not in src and not _is_csntm_url(uri) and "/images/protected" not in uri.lower():
+                    if img_url is None:
+                        img_url = uri
+                    else:
+                        fb_list.append(uri)
         tei_url = f"{NTVMR_BASE}/transcript/get/?docID={int(doc_id)}&pageID={pid}&format=teiraw"
         pages.append(
             NTVMRPage(
@@ -851,7 +952,9 @@ def fetch_ntvmr_manuscript_pages(
                 page_id=pid,
                 folio=folio,
                 image_url=img_url,
+                fallback_urls=tuple(fb_list),
                 tei_url=tei_url,
+                has_transcription=True,
                 metadata=dict(p_el.attrib),
             )
         )
@@ -952,6 +1055,54 @@ def _cleanup_orphan_xmls_for_manuscript(
     return removed
 
 
+def _classify_figshare_side(filename: str) -> str:
+    """Classify an Oxford SDS Figshare image filename into ``'r'``, ``'v'``, or ``'all'``."""
+    low = (filename or "").lower()
+    if "→" in low or "recto" in low or re.search(r"\.a\.", low) or re.search(r"(?:fol\.?|f)?\d+r\b", low):
+        return "r"
+    if "↓" in low or "verso" in low or "back" in low or re.search(r"\.b\.", low) or re.search(r"(?:fol\.?|f)?\d+v\b", low):
+        return "v"
+    return "all"
+
+
+def _is_bw_figshare_filename(filename: str) -> bool:
+    low = (filename or "").lower()
+    return bool(re.search(r"(?:^|[\s._-])bw(?:[\s._-]|$)", low) or "b&w" in low or "grayscale" in low)
+
+
+def _select_best_figshare_images_by_side(article_json: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Select the highest-resolution color Figshare image file per side (``'r'``, ``'v'``, or ``'all'``)."""
+    raw_files = article_json.get("files") or []
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for f in raw_files:
+        if not isinstance(f, dict):
+            continue
+        name = str(f.get("name", ""))
+        mime = str(f.get("mimetype", "")).lower()
+        if not (mime.startswith("image/") or name.lower().endswith(IMAGE_EXTENSIONS)):
+            continue
+        if not f.get("download_url"):
+            continue
+        side = _classify_figshare_side(name)
+        grouped.setdefault(side, []).append(f)
+
+    chosen: dict[str, dict[str, Any]] = {}
+    for side, items in grouped.items():
+        color_items = [it for it in items if not _is_bw_figshare_filename(str(it.get("name", "")))]
+        pool = color_items if color_items else items
+        # Prefer largest file size (full high-res scan over 100 KB legacy thumbnails)
+        pool.sort(key=lambda it: (int(it.get("size") or 0), str(it.get("name", ""))), reverse=True)
+        chosen[side] = pool[0]
+    return chosen
+
+
+def _fetch_figshare_article_json(article_id: int, sess) -> dict[str, Any]:
+    api_url = f"https://api.figshare.com/v2/articles/{int(article_id)}"
+    resp = _http_get(sess, api_url)
+    _check_status(resp, api_url)
+    return _resp_json(resp)
+
+
 def download_ntvmr_manuscript(
     entry: dict[str, Any],
     images_out_dir: str | Path,
@@ -966,9 +1117,11 @@ def download_ntvmr_manuscript(
 ) -> ManuscriptDownloadReport:
     """Download paired folio images + TEI XML for one cataloged manuscript.
 
-    Supports both:
+    Supports:
     - Master GitHub TEI split per page paired against a IIIF manifest (e.g. ``GA05`` Bezae)
-    - Per-page NTVMR TEI paired against open IIIF canvases or NTVMR non-CSNTM images
+    - Per-page NTVMR TEI paired against open IIIF canvases (including DigiVatLib bifolium
+      splitting for ``P72``), NTVMR ``webFriendlyURL`` open images, or Oxford SDS Figshare
+      recto/verso scans (hybrid NTVMR+Figshare for Oxyrhynchus NT fragments).
     """
     ms_id = str(entry["manuscript_id"])
     img_dir = Path(images_out_dir)
@@ -980,8 +1133,19 @@ def download_ntvmr_manuscript(
     max_folios = entry.get("max_folios")
     page_filter = str(entry.get("page_filter", "all") or "all")
     iiif_url = entry.get("iiif_manifest")
+    bifolium_split = bool(entry.get("bifolium_split", False))
     tei_github_raw = entry.get("tei_github_raw")
-    source_desc = "GitHub TEI + IIIF" if tei_github_raw else ("IIIF + NTVMR" if iiif_url else "NTVMR")
+    figshare_article_id = entry.get("figshare_article_id")
+    src_parts = []
+    if tei_github_raw:
+        src_parts.append("GitHub TEI")
+    if iiif_url:
+        src_parts.append("IIIF")
+    if figshare_article_id is not None:
+        src_parts.append(f"Figshare:{figshare_article_id}")
+    if not tei_github_raw:
+        src_parts.append("NTVMR")
+    source_desc = " + ".join(src_parts)
 
     report = ManuscriptDownloadReport(
         manuscript_id=ms_id,
@@ -998,6 +1162,17 @@ def download_ntvmr_manuscript(
             report.notes.append(f"Loaded {len(canvases)} IIIF canvases from {iiif_url}")
         except Exception as exc:
             report.errors.append(f"IIIF manifest error ({iiif_url}): {exc}")
+
+    figshare_by_side: dict[str, dict[str, Any]] = {}
+    if figshare_article_id is not None:
+        try:
+            art_json = _fetch_figshare_article_json(int(figshare_article_id), sess)
+            figshare_by_side = _select_best_figshare_images_by_side(art_json)
+            report.notes.append(
+                f"Figshare {figshare_article_id}: sides={sorted(figshare_by_side.keys())}"
+            )
+        except Exception as exc:
+            report.errors.append(f"Figshare error (article={figshare_article_id}): {exc}")
 
     # Path A: Master TEI XML from GitHub (e.g., Codex Bezae ITSEE) + IIIF / NTVMR images
     if tei_github_raw:
@@ -1028,23 +1203,27 @@ def download_ntvmr_manuscript(
             except Exception as exc:
                 report.errors.append(f"NTVMR fallback metadata error: {exc}")
 
-        paired_candidates: list[tuple[str, list[Any], str, tuple[str, ...]]] = []
+        paired_candidates: list[tuple[str, list[Any], str, tuple[str, ...], str | None]] = []
         for raw_folio, page_lines in pages_map.items():
             if not page_lines or not _page_matches_filter(raw_folio, page_filter):
                 continue
-            matched_canvas = match_folio_to_canvas(raw_folio, canvases) if canvases else None
+            matched_canvas, crop_half = (
+                match_folio_to_canvas_with_crop(raw_folio, canvases, bifolium_split=bifolium_split)
+                if canvases
+                else (None, None)
+            )
             if matched_canvas is not None:
                 paired_candidates.append(
-                    (raw_folio, page_lines, matched_canvas.image_url, matched_canvas.fallback_urls)
+                    (raw_folio, page_lines, matched_canvas.image_url, matched_canvas.fallback_urls, crop_half)
                 )
             else:
                 npage = ntvmr_fallback_pages.get(normalize_folio_key(raw_folio))
                 if npage and npage.image_url:
-                    paired_candidates.append((raw_folio, page_lines, npage.image_url, ()))
+                    paired_candidates.append((raw_folio, page_lines, npage.image_url, npage.fallback_urls, None))
 
         selected = select_evenly_spaced(paired_candidates, max_folios)
         used_stems: set[str] = set()
-        for raw_folio, page_lines, primary_url, fb_urls in selected:
+        for raw_folio, page_lines, primary_url, fb_urls, crop_half in selected:
             base_stem = sanitize_folio_id(raw_folio)
             folio_stem = base_stem
             idx_suffix = 2
@@ -1063,6 +1242,7 @@ def download_ntvmr_manuscript(
                     jpeg_quality=jpeg_quality,
                     session=sess,
                     fallback_urls=fb_urls,
+                    crop_half=crop_half,
                     overwrite=overwrite,
                 )
                 if did_dl:
@@ -1088,7 +1268,7 @@ def download_ntvmr_manuscript(
             report.notes.append(f"Cleaned {orphans} orphan XML file(s)")
         return report
 
-    # Path B: Per-page NTVMR API (+ optional IIIF image preference)
+    # Path B: Per-page NTVMR API (+ optional IIIF image / bifolium crop / Figshare fallback)
     doc_id = entry.get("ntvmr_doc_id")
     if doc_id is None:
         report.errors.append(f"{ms_id}: neither tei_github_raw nor ntvmr_doc_id configured")
@@ -1105,19 +1285,52 @@ def download_ntvmr_manuscript(
         report.errors.append(f"NTVMR page list failed (docID={doc_id}): {exc}")
         return report
 
-    candidates: list[tuple[NTVMRPage, str, tuple[str, ...]]] = []
-    for p in ntvmr_pages:
-        matched_canvas = match_folio_to_canvas(p.folio, canvases) if canvases else None
+    # Prefer pages whose metadata advertises transcriptions so we don't waste quota on flyleaves
+    transcribed_pages = [p for p in ntvmr_pages if p.has_transcription]
+    page_pool = transcribed_pages if transcribed_pages else ntvmr_pages
+
+    candidates: list[tuple[NTVMRPage, str, tuple[str, ...], str | None]] = []
+    for p in page_pool:
+        matched_canvas, crop_half = (
+            match_folio_to_canvas_with_crop(p.folio, canvases, bifolium_split=bifolium_split)
+            if canvases
+            else (None, None)
+        )
+        fb: list[str] = []
+        primary: str | None = None
+
         if matched_canvas is not None:
-            fb = list(matched_canvas.fallback_urls)
-            if p.image_url and p.image_url not in fb:
+            primary = matched_canvas.image_url
+            fb.extend(matched_canvas.fallback_urls)
+            if p.image_url and p.image_url not in fb and p.image_url != primary:
                 fb.append(p.image_url)
-            candidates.append((p, matched_canvas.image_url, tuple(fb)))
+            for u in p.fallback_urls:
+                if u not in fb and u != primary:
+                    fb.append(u)
         elif p.image_url:
-            candidates.append((p, p.image_url, ()))
+            primary = p.image_url
+            fb.extend(p.fallback_urls)
+
+        # Hybrid Oxford SDS Figshare fallback for recto/verso Oxyrhynchus NT fragments
+        if figshare_by_side:
+            fkey = normalize_folio_key(p.folio)
+            side = "r" if fkey.endswith("r") else ("v" if fkey.endswith("v") else "all")
+            fig_item = figshare_by_side.get(side)
+            if fig_item is None and side == "all":
+                fig_item = figshare_by_side.get("all") or figshare_by_side.get("r")
+            if fig_item is not None:
+                fig_url = str(fig_item["download_url"])
+                if primary is None:
+                    primary = fig_url
+                    crop_half = None
+                elif fig_url not in fb and fig_url != primary:
+                    fb.append(fig_url)
+
+        if primary:
+            candidates.append((p, primary, tuple(fb), crop_half))
 
     selected = select_evenly_spaced(candidates, max_folios)
-    selected_ids = {p.page_id for p, _, _ in selected}
+    selected_ids = {p.page_id for p, _, _, _ in selected}
     overflow = [item for item in candidates if item[0].page_id not in selected_ids]
     queue = list(selected) + overflow
 
@@ -1126,7 +1339,7 @@ def download_ntvmr_manuscript(
     attempts = 0
     max_attempts = max(len(selected), target_count * 3) if target_count else len(queue)
 
-    for npage, primary_url, fb_urls in queue:
+    for npage, primary_url, fb_urls, crop_half in queue:
         if report.paired_folios >= target_count or attempts >= max_attempts:
             break
         attempts += 1
@@ -1169,6 +1382,7 @@ def download_ntvmr_manuscript(
                 jpeg_quality=jpeg_quality,
                 session=sess,
                 fallback_urls=fb_urls,
+                crop_half=crop_half,
                 overwrite=overwrite,
             )
             if did_dl:
@@ -1210,9 +1424,9 @@ def _folio_stem_from_filename(filename: str, index: int) -> str:
     if m:
         side = m.group(2)[0]
         return sanitize_folio_id(f"f{int(m.group(1))}{side}")
-    if "verso" in low:
+    if "verso" in low or "↓" in low or "back" in low or ".b." in low:
         return f"f{index + 1}v"
-    if "recto" in low:
+    if "recto" in low or "→" in low or ".a." in low:
         return f"f{index + 1}r"
     return f"f{index + 1}"
 
@@ -1228,16 +1442,36 @@ def fetch_oxford_sds_figshare_images(
     delay_sec: float = 0.5,
     session=None,
     overwrite: bool = False,
+    deduplicate_by_side: bool = True,
 ) -> list[Path]:
     """Download public image files for an Oxford SDS Figshare article via Figshare API v2."""
     dest_dir = Path(out_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
     sess = session or _create_http_session()
 
-    api_url = f"https://api.figshare.com/v2/articles/{int(article_id)}"
-    resp = _http_get(sess, api_url)
-    _check_status(resp, api_url)
-    article = _resp_json(resp)
+    article = _fetch_figshare_article_json(int(article_id), sess)
+
+    if deduplicate_by_side:
+        by_side = _select_best_figshare_images_by_side(article)
+        saved: list[Path] = []
+        for side in ("r", "v", "all"):
+            if side not in by_side:
+                continue
+            f = by_side[side]
+            stem = "r" if side in ("r", "all") else "v"
+            out_path = dest_dir / f"{manuscript_id}_{stem}.jpg"
+            path, did_dl = download_and_resize_image(
+                str(f["download_url"]),
+                out_path,
+                max_width=max_width,
+                jpeg_quality=jpeg_quality,
+                session=sess,
+                overwrite=overwrite,
+            )
+            if did_dl and delay_sec > 0:
+                time.sleep(delay_sec)
+            saved.append(path)
+        return saved
 
     raw_files = article.get("files") or []
     img_entries: list[dict[str, Any]] = []
@@ -1253,7 +1487,7 @@ def fetch_oxford_sds_figshare_images(
     img_entries.sort(key=lambda item: str(item.get("name", "")))
     chosen = select_evenly_spaced(img_entries, max_folios)
 
-    saved: list[Path] = []
+    saved = []
     used_stems: set[str] = set()
     for idx, f in enumerate(chosen):
         base_stem = _folio_stem_from_filename(str(f.get("name", "")), idx)
@@ -1322,7 +1556,12 @@ def download_dclp_entry(
     session=None,
     overwrite: bool = False,
 ) -> ManuscriptDownloadReport:
-    """Download an Oxford SDS Figshare + DCLP/IDP EpiDoc entry into paired folders."""
+    """Download an Oxford SDS Figshare + DCLP/DDbDP EpiDoc entry strictly as verified pairs.
+
+    Fetches & parses the EpiDoc XML FIRST: if the edition contains 0 diplomatic lines,
+    records an error and downloads zero orphan images. Deduplicates Figshare scans by side
+    (preferring largest color image) and pairs recto/verso sides 1-to-1.
+    """
     ms_id = str(entry["manuscript_id"])
     img_dir = Path(images_out_dir)
     tei_dir = Path(tei_out_dir)
@@ -1345,51 +1584,123 @@ def download_dclp_entry(
         source=" + ".join(src_parts) or "DCLP",
     )
 
-    downloaded_images: list[Path] = []
-    if article_id is not None:
+    if not idp_rel_path:
+        report.errors.append(f"{ms_id}: no idp_rel_path configured (refusing to download orphan images)")
+        return report
+
+    # Step 1: Fetch & validate XML edition BEFORE downloading any images
+    rel = idp_rel_path.lstrip("/")
+    url = f"https://raw.githubusercontent.com/papyri/idp.data/master/{rel}"
+    try:
+        resp = _http_get(sess, url)
+        _check_status(resp, url)
+        xml_bytes = _resp_bytes(resp)
+        pages_map = split_tei_by_page(xml_bytes, manuscript_id=ms_id, source_format="epidoc")
+        non_empty_pages = {k: v for k, v in pages_map.items() if v}
+        total_lines = sum(len(v) for v in non_empty_pages.values())
+        if total_lines == 0:
+            report.errors.append(f"Empty EpiDoc edition (0 diplomatic lines) in {idp_rel_path}")
+            return report
+    except Exception as exc:
+        report.errors.append(f"IDP XML error ({idp_rel_path}): {exc}")
+        return report
+
+    # Step 2: Select highest-resolution color Figshare image per side (if configured)
+    if article_id is None:
+        out_xml = tei_dir / f"{ms_id}_f1.xml"
+        tmp_xml = out_xml.with_name(out_xml.name + ".tmp")
         try:
-            existing_before = {
-                p.name for p in img_dir.glob(f"{ms_id}_*.jpg") if p.stat().st_size > 0
-            }
-            downloaded_images = fetch_oxford_sds_figshare_images(
-                int(article_id),
-                img_dir,
-                manuscript_id=ms_id,
-                max_folios=entry.get("max_folios"),
+            tmp_xml.write_bytes(xml_bytes)
+            tmp_xml.replace(out_xml)
+        finally:
+            if tmp_xml.exists():
+                tmp_xml.unlink(missing_ok=True)
+        report.tei_files_written = 1
+        report.notes.append(f"XML saved ({out_xml.name}); awaiting paired image")
+        return report
+
+    try:
+        article = _fetch_figshare_article_json(int(article_id), sess)
+        by_side = _select_best_figshare_images_by_side(article)
+    except Exception as exc:
+        report.errors.append(f"Figshare error (article={article_id}): {exc}")
+        return report
+
+    if not by_side:
+        report.errors.append(f"Figshare article {article_id} contains no image files")
+        return report
+
+    # Step 3: Pair XML sides (r/v or single page "1") with Figshare sides 1-to-1
+    pair_plan: list[tuple[str, list[Any], dict[str, Any]]] = []
+    has_rv_xml = any(k in ("r", "v") for k in non_empty_pages)
+    if has_rv_xml:
+        for side in ("r", "v"):
+            if side in non_empty_pages and side in by_side:
+                pair_plan.append((side, non_empty_pages[side], by_side[side]))
+        # Fallback if XML labelled a single side 'r' or 'v' but Figshare named its image 'all'
+        if not pair_plan and "all" in by_side:
+            first_side = next(iter(non_empty_pages))
+            pair_plan.append((first_side, non_empty_pages[first_side], by_side["all"]))
+        elif not pair_plan and len(non_empty_pages) == 1:
+            first_side = next(iter(non_empty_pages))
+            first_img = by_side.get("r") or by_side.get("v") or next(iter(by_side.values()))
+            pair_plan.append((first_side, non_empty_pages[first_side], first_img))
+    else:
+        # Single-page edition ("1" or fragment): combine lines and pair with primary front/recto scan
+        combined_lines = [ln for p_lines in non_empty_pages.values() for ln in p_lines]
+        primary_img = by_side.get("r") or by_side.get("all") or next(iter(by_side.values()))
+        pair_plan.append(("r", combined_lines, primary_img))
+
+    if not pair_plan:
+        report.errors.append(
+            f"No matching sides between XML {sorted(non_empty_pages.keys())} and Figshare {sorted(by_side.keys())}"
+        )
+        return report
+
+    for stem_suffix, page_lines, img_entry in pair_plan:
+        img_out = img_dir / f"{ms_id}_{stem_suffix}.jpg"
+        tei_out = tei_dir / f"{ms_id}_{stem_suffix}.xml"
+        try:
+            _, did_dl = download_and_resize_image(
+                str(img_entry["download_url"]),
+                img_out,
                 max_width=max_width,
                 jpeg_quality=jpeg_quality,
-                delay_sec=delay_sec,
                 session=sess,
                 overwrite=overwrite,
             )
-            for p in downloaded_images:
-                if not overwrite and p.name in existing_before:
-                    report.images_skipped += 1
-                else:
-                    report.images_downloaded += 1
-        except Exception as exc:
-            report.errors.append(f"Figshare error (article={article_id}): {exc}")
-
-    if idp_rel_path:
-        target_xml = (
-            tei_dir / f"{downloaded_images[0].stem}.xml"
-            if downloaded_images
-            else tei_dir / f"{ms_id}_f1.xml"
-        )
-        try:
-            fetch_idp_epidoc_xml(idp_rel_path, target_xml, session=sess, overwrite=overwrite)
-            report.tei_files_written += 1
-            if downloaded_images:
-                report.paired_folios = 1
+            if did_dl:
+                report.images_downloaded += 1
+                if delay_sec > 0:
+                    time.sleep(delay_sec)
             else:
-                report.notes.append(f"XML saved ({target_xml.name}); awaiting paired image")
-        except Exception as exc:
-            report.errors.append(f"IDP XML error ({idp_rel_path}): {exc}")
-    elif downloaded_images:
-        report.notes.append(
-            f"{len(downloaded_images)} image(s) saved for {ms_id}; no IDP XML configured"
-        )
+                report.images_skipped += 1
 
+            # If the edition had a single unsplit page, preserve original EpiDoc XML verbatim when lines match,
+            # otherwise write a clean per-side TEI XML with exact line stream.
+            if not has_rv_xml and len(non_empty_pages) == 1:
+                tmp_tei = tei_out.with_name(tei_out.name + ".tmp")
+                try:
+                    tmp_tei.write_bytes(xml_bytes)
+                    tmp_tei.replace(tei_out)
+                finally:
+                    if tmp_tei.exists():
+                        tmp_tei.unlink(missing_ok=True)
+            else:
+                _write_single_folio_tei(
+                    stem_suffix,
+                    page_lines,
+                    tei_out,
+                    source_format="epidoc",
+                )
+            report.tei_files_written += 1
+            report.paired_folios += 1
+        except Exception as exc:
+            report.errors.append(f"{ms_id}_{stem_suffix}: {exc}")
+
+    orphans = _cleanup_orphan_xmls_for_manuscript(ms_id, img_dir, tei_dir)
+    if orphans:
+        report.notes.append(f"Cleaned {orphans} orphan XML file(s)")
     return report
 
 
@@ -1407,6 +1718,7 @@ def discover_dclp_christian_papyri(
     *,
     min_year: int = 100,
     max_year: int = 400,
+    min_lines: int = 3,
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     """Scan a local ``papyri/idp.data`` checkout for 2nd-4th c. CE Christian Greek EpiDoc files."""
@@ -1414,7 +1726,7 @@ def discover_dclp_christian_papyri(
     if not repo.exists():
         return []
 
-    search_roots = [repo / "DCLP", repo / "DDB_EpiDoc_XML"]
+    search_roots = [repo / "DCLP", repo / "DDbDP", repo / "DDB_EpiDoc_XML"]
     xml_files: list[Path] = []
     for root_dir in search_roots:
         if root_dir.exists():
@@ -1432,7 +1744,6 @@ def discover_dclp_christian_papyri(
         except Exception:
             continue
 
-        # Language check (require Greek or grc)
         xml_lang_attr = "{http://www.w3.org/XML/1998/namespace}lang"
         langs = {
             el.attrib[xml_lang_attr].lower()
@@ -1442,7 +1753,6 @@ def discover_dclp_christian_papyri(
         if langs and not any(lg.startswith("grc") or lg == "el" for lg in langs):
             continue
 
-        # Date check
         years: list[int] = []
         for el in root.iter():
             tag = el.tag.split("}")[-1].lower()
@@ -1457,7 +1767,6 @@ def discover_dclp_christian_papyri(
         if yr_max < min_year or yr_min > max_year:
             continue
 
-        # Christian content signal check across header metadata / title / keywords
         header_text_parts: list[str] = []
         title = ""
         tm_id: int | None = None
@@ -1481,6 +1790,15 @@ def discover_dclp_christian_papyri(
         combined_meta = " ".join(header_text_parts)
         if not kw_pat.search(combined_meta):
             continue
+
+        # Skip metadata-only stub records with no transcribed Greek lines
+        if min_lines > 0:
+            try:
+                parsed = parse_tei_diplomatic_xml(raw_bytes, source_format="epidoc")
+                if len(parsed) < min_lines:
+                    continue
+            except Exception:
+                continue
 
         rel_path = str(xml_path.relative_to(repo)).replace("\\", "/")
         ms_id = f"TM{tm_id}" if tm_id is not None else re.sub(r"[^A-Za-z0-9]", "", xml_path.stem)

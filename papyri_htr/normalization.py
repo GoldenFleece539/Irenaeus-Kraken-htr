@@ -386,6 +386,90 @@ def strip_to_base_letters(text: str, *, use_lunate_sigma: bool = False) -> str:
     return normalize_leiden_diplomatic(text, config=cfg, is_plain_leiden=False)
 
 
+# Visual lookalikes emitted by multilingual OCR models (Latin/Cyrillic -> uppercase Greek)
+# Used ONLY for draft-OCR alignment scoring and optional fallback post-normalization;
+# ground-truth XML parsing uses strict normalize_leiden_diplomatic().
+_VISUAL_HOMOGLYPH_MAP: dict[str, str] = {
+    # Latin uppercase
+    "A": "Α",
+    "B": "Β",
+    "C": "Σ",
+    "E": "Ε",
+    "H": "Η",
+    "I": "Ι",
+    "K": "Κ",
+    "M": "Μ",
+    "N": "Ν",
+    "O": "Ο",
+    "P": "Ρ",
+    "T": "Τ",
+    "X": "Χ",
+    "Y": "Υ",
+    "Z": "Ζ",
+    # Latin lowercase / digits
+    "a": "Α",
+    "c": "Σ",
+    "e": "Ε",
+    "i": "Ι",
+    "k": "Κ",
+    "l": "Ι",
+    "o": "Ο",
+    "p": "Ρ",
+    "x": "Χ",
+    "y": "Υ",
+    "0": "Ο",
+    "1": "Ι",
+    # Cyrillic uppercase
+    "А": "Α",
+    "В": "Β",
+    "Г": "Γ",
+    "Д": "Δ",
+    "Е": "Ε",
+    "З": "Ζ",
+    "І": "Ι",
+    "К": "Κ",
+    "М": "Μ",
+    "Н": "Η",
+    "О": "Ο",
+    "П": "Π",
+    "Р": "Ρ",
+    "С": "Σ",
+    "Т": "Τ",
+    "У": "Υ",
+    "Ф": "Φ",
+    "Х": "Χ",
+    # Cyrillic lowercase
+    "а": "Α",
+    "е": "Ε",
+    "і": "Ι",
+    "к": "Κ",
+    "о": "Ο",
+    "р": "Ρ",
+    "с": "Σ",
+    "у": "Υ",
+    "х": "Χ",
+}
+
+
+def fold_visual_homoglyphs_to_greek(text: str, *, use_lunate_sigma: bool = False) -> str:
+    """Fold Latin/Cyrillic visual lookalikes to uppercase Greek characters.
+
+    Intended solely for draft-OCR similarity scoring during alignment and
+    optional fallback post-normalization, never for strict ground-truth auditing.
+    """
+    if not text:
+        return ""
+    sigma = "Ϲ" if use_lunate_sigma else "Σ"
+    out: list[str] = []
+    for ch in text:
+        mapped = _VISUAL_HOMOGLYPH_MAP.get(ch)
+        if mapped is not None:
+            out.append(sigma if mapped == "Σ" else mapped)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def validate_alphabet(
     lines: Iterable[str],
     config: NormalizationConfig | None = None,
@@ -400,3 +484,4 @@ def validate_alphabet(
             if ch not in allowed:
                 unexpected[ch] = unexpected.get(ch, 0) + 1
     return unexpected
+

@@ -1,11 +1,12 @@
 {
-  "schema_version": "1.0.0",
-  "description": "Curated Stage A (Greek biblical majuscule parchment codices) and Stage B (2nd-4th c. CE early Christian Greek papyri) catalog for non-commercial academic HTR training.",
+  "schema_version": "1.1.0",
+  "description": "Curated & live-verified Stage A (Greek biblical majuscule parchment codices) and Stage B (2nd-4th c. CE early Christian Greek papyri) catalog for non-commercial academic HTR training.",
   "defaults": {
     "target_max_width_px": 2400,
     "jpeg_quality": 92,
-    "request_delay_sec": 1.0,
-    "stage_a_auto_align_min_similarity": 0.65,
+    "request_delay_sec": 0.4,
+    "stage_a_auto_align_min_similarity": 0.55,
+    "stage_b_auto_align_min_similarity": 0.40,
     "use_lunate_sigma": false
   },
   "pretrained_models": {
@@ -18,7 +19,7 @@
       "requires_kraken": ">=7.1.0",
       "non_binarized": true,
       "enabled_by_default": true,
-      "notes": "Trained on 44 languages across 10 scripts including Greek; non-binarized 128px line input."
+      "notes": "Pruned immediately to ppocrv6_small_greek_leiden.safetensors (35 classes) for training and ppocrv6_small_greek_draft.safetensors for two-pass Greek-only draft alignment."
     },
     "ppocrv6_medium": {
       "name": "Kraken PP-OCRv6 (medium) multilingual base model",
@@ -29,7 +30,7 @@
       "requires_kraken": ">=7.1.0",
       "non_binarized": true,
       "enabled_by_default": false,
-      "notes": "Higher-capacity 15.9M parameter variant; optional upgrade on L4/A100 GPUs."
+      "notes": "Higher-capacity 15.9M parameter variant; optional upgrade on L4/A100 GPUs (also prune to Greek codec before training)."
     }
   },
   "stage_a_majuscules": [
@@ -56,8 +57,8 @@
       "tei_github_raw": null,
       "page_filter": "verso_only",
       "max_folios": 40,
-      "license_note": "BnF Gallica public domain / non-commercial research IIIF; INTF/NTVMR CC BY TEI",
-      "enabled": true
+      "license_note": "Disabled: NTVMR docID 20006 has 0 TEI transcripts and BnF Gallica blocks automated requests (HTTP 403).",
+      "enabled": false
     },
     {
       "manuscript_id": "GA03",
@@ -68,7 +69,7 @@
       "iiif_manifest": "https://digi.vatlib.it/iiif/MSS_Vat.gr.1209/manifest.json",
       "tei_github_raw": null,
       "page_filter": "all",
-      "max_folios": 30,
+      "max_folios": 25,
       "license_note": "DigiVatLib personal research / study use only; INTF/NTVMR CC BY TEI",
       "enabled": true
     },
@@ -106,7 +107,7 @@
       "P90",
       "P104",
       "P115",
-      "POxy3528"
+      "POxy2603"
     ],
     "major_codices": [
       {
@@ -130,8 +131,8 @@
         "repository": "Fondation Martin Bodmer (Bodmer Lab)",
         "max_folios": 45,
         "split_role": "train_val_seen",
-        "license_note": "Bodmer Lab / INTF NTVMR research use",
-        "enabled": true
+        "license_note": "Disabled: only 1 untranscribed flyleaf is open on NTVMR; remaining images are protected.",
+        "enabled": false
       },
       {
         "manuscript_id": "P75",
@@ -150,11 +151,12 @@
         "name": "Papyrus Bodmer VII-VIII (Jude, 1-2 Peter)",
         "century": "3rd-4th c. CE",
         "ntvmr_doc_id": 10072,
-        "iiif_manifest": null,
-        "repository": "Biblioteca Apostolica Vaticana / Bodmer",
+        "iiif_manifest": "https://digi.vatlib.it/iiif/MSS_Pap.Bodmer.VIII/manifest.json",
+        "bifolium_split": true,
+        "repository": "Biblioteca Apostolica Vaticana (Pap.Bodmer.VIII)",
         "max_folios": 20,
         "split_role": "train_val_seen",
-        "license_note": "BAV / INTF NTVMR research use",
+        "license_note": "DigiVatLib bifolium spreads auto-split into left/right single pages; INTF/NTVMR TEI",
         "enabled": true
       },
       {
@@ -164,7 +166,7 @@
         "ntvmr_doc_id": 10047,
         "iiif_manifest": null,
         "repository": "Chester Beatty Library",
-        "max_folios": 18,
+        "max_folios": 20,
         "split_role": "train_val_seen",
         "license_note": "Chester Beatty CC open access; INTF/NTVMR TEI",
         "enabled": true
@@ -176,7 +178,7 @@
         "ntvmr_doc_id": 10045,
         "iiif_manifest": null,
         "repository": "Chester Beatty Library / ONB Vienna",
-        "max_folios": 25,
+        "max_folios": 20,
         "split_role": "test_unseen_hands",
         "license_note": "Chester Beatty CC open access; INTF/NTVMR TEI",
         "enabled": true
@@ -199,7 +201,8 @@
         "ntvmr_doc_id": 10004,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P5",
@@ -217,7 +220,8 @@
         "ntvmr_doc_id": 10013,
         "max_folios": 10,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P15",
@@ -226,7 +230,8 @@
         "ntvmr_doc_id": 10015,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P22",
@@ -235,7 +240,8 @@
         "ntvmr_doc_id": 10022,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P23",
@@ -244,7 +250,8 @@
         "ntvmr_doc_id": 10023,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P27",
@@ -253,7 +260,8 @@
         "ntvmr_doc_id": 10027,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P28",
@@ -262,7 +270,8 @@
         "ntvmr_doc_id": 10028,
         "max_folios": 4,
         "split_role": "train_val_seen",
-        "enabled": true
+        "license_note": "Disabled: no open non-CSNTM images on NTVMR.",
+        "enabled": false
       },
       {
         "manuscript_id": "P37",
@@ -301,10 +310,31 @@
         "enabled": true
       },
       {
+        "manuscript_id": "P69",
+        "name": "P.Oxy. XXIV 2383 (Luke 22)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10069,
+        "figshare_article_id": 21164629,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P70",
+        "name": "P.Oxy. XXIV 2384 (Matthew 11-12)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10070,
+        "figshare_article_id": 21164632,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
         "manuscript_id": "P77",
-        "name": "P.Oxy. XXXIV 2683 (Matthew 23)",
+        "name": "P.Oxy. XXXIV 2683 + LXIV 4405 (Matthew 23)",
         "century": "2nd-3rd c. CE",
         "ntvmr_doc_id": 10077,
+        "figshare_article_id": 21178705,
         "max_folios": 4,
         "split_role": "train_val_seen",
         "enabled": true
@@ -319,12 +349,83 @@
         "enabled": true
       },
       {
+        "manuscript_id": "P100",
+        "name": "P.Oxy. LXV 4449 (James 3-5)",
+        "century": "3rd-4th c. CE",
+        "ntvmr_doc_id": 10100,
+        "figshare_article_id": 21178837,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P101",
+        "name": "P.Oxy. LXIV 4401 (Matthew 3-4)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10101,
+        "figshare_article_id": 21178693,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P103",
+        "name": "P.Oxy. LXIV 4403 (Matthew 13-14)",
+        "century": "2nd-3rd c. CE",
+        "ntvmr_doc_id": 10103,
+        "figshare_article_id": 21178699,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
         "manuscript_id": "P104",
         "name": "P.Oxy. LXIV 4404 (Matthew 21)",
         "century": "late 2nd c. CE",
         "ntvmr_doc_id": 10104,
+        "figshare_article_id": 21178702,
         "max_folios": 4,
         "split_role": "test_unseen_hands",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P106",
+        "name": "P.Oxy. LXV 4445 (John 1)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10106,
+        "figshare_article_id": 21178825,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P107",
+        "name": "P.Oxy. LXV 4446 (John 17)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10107,
+        "figshare_article_id": 21178828,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P108",
+        "name": "P.Oxy. LXV 4447 (John 17-18)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10108,
+        "figshare_article_id": 21178831,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "P109",
+        "name": "P.Oxy. LXV 4448 (John 21)",
+        "century": "3rd c. CE",
+        "ntvmr_doc_id": 10109,
+        "figshare_article_id": 21178834,
+        "max_folios": 4,
+        "split_role": "train_val_seen",
         "enabled": true
       },
       {
@@ -332,6 +433,7 @@
         "name": "P.Oxy. LXVI 4499 (Revelation)",
         "century": "3rd-4th c. CE",
         "ntvmr_doc_id": 10115,
+        "figshare_article_id": 21178999,
         "max_folios": 4,
         "split_role": "test_unseen_hands",
         "enabled": true
@@ -339,69 +441,135 @@
     ],
     "dclp_christian_papyri": [
       {
-        "manuscript_id": "POxy3528",
-        "name": "P.Oxy. L 3528 (Shepherd of Hermas, Similitudes 9.20-22)",
-        "century": "late 2nd / early 3rd c. CE",
-        "figshare_article_id": 21173971,
-        "idp_rel_path": "DCLP/60/60187.xml",
-        "tm_id": 60187,
-        "split_role": "test_unseen_hands",
-        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
-        "enabled": true
-      },
-      {
-        "manuscript_id": "POxy3527",
-        "name": "P.Oxy. L 3527 (Shepherd of Hermas, Similitudes 8.4-5)",
-        "century": "early 3rd c. CE",
-        "figshare_article_id": 21173968,
-        "idp_rel_path": "DCLP/60/60190.xml",
-        "tm_id": 60190,
-        "split_role": "train_val_seen",
-        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
-        "enabled": true
-      },
-      {
-        "manuscript_id": "POxy4706",
-        "name": "P.Oxy. LXIX 4706 (Shepherd of Hermas, Visiones & Mandata)",
-        "century": "2nd-3rd c. CE",
-        "figshare_article_id": 21179713,
-        "idp_rel_path": "DCLP/60/60198.xml",
-        "tm_id": 60198,
-        "split_role": "train_val_seen",
-        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
-        "enabled": true
-      },
-      {
-        "manuscript_id": "POxy1828",
-        "name": "P.Oxy. XV 1828 (Shepherd of Hermas, Similitudines 6.5)",
+        "manuscript_id": "POxy4803",
+        "name": "P.Oxy. LXXI 4803 (Gospel of John 1:21-28, 38-44)",
         "century": "3rd c. CE",
-        "figshare_article_id": 21133069,
-        "idp_rel_path": "DCLP/60/60205.xml",
-        "tm_id": 60205,
+        "figshare_article_id": 21180049,
+        "idp_rel_path": "DCLP/112/112358.xml",
+        "tm_id": 112358,
         "split_role": "train_val_seen",
-        "license_note": "University of Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "license_note": "Oxford SDS / EES research use; DCLP CC BY 3.0",
         "enabled": true
       },
       {
-        "manuscript_id": "POxy5306",
-        "name": "P.Oxy. LXXXII 5306 (Christian Amulet for Eulogia)",
+        "manuscript_id": "POxy4804",
+        "name": "P.Oxy. LXXI 4804 (Gospel of John 1:25-28, 33-38, 42-44)",
         "century": "4th c. CE",
-        "figshare_article_id": 21186205,
-        "idp_rel_path": null,
-        "tm_id": 94752,
+        "figshare_article_id": 21180052,
+        "idp_rel_path": "DCLP/112/112359.xml",
+        "tm_id": 112359,
         "split_role": "train_val_seen",
-        "license_note": "University of Oxford SDS / EES research use",
+        "license_note": "Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4805",
+        "name": "P.Oxy. LXXI 4805 (Gospel of John 19:17-18, 25-26)",
+        "century": "3rd c. CE",
+        "figshare_article_id": 21180055,
+        "idp_rel_path": "DCLP/112/112360.xml",
+        "tm_id": 112360,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4844",
+        "name": "P.Oxy. LXXII 4844 (1 Corinthians 14:31-34; 15:3-6)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21180163,
+        "idp_rel_path": "DCLP/113/113259.xml",
+        "tm_id": 113259,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DCLP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4011",
+        "name": "P.Oxy. LX 4011 (Christian Hymn / Psalm 75)",
+        "century": "3rd-4th c. CE",
+        "figshare_article_id": 21177199,
+        "idp_rel_path": "DDbDP/62/62175.xml",
+        "tm_id": 62175,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy2603",
+        "name": "P.Oxy. XXXI 2603 (Christian Letter of Commendation)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21165340,
+        "idp_rel_path": "DDbDP/32/32694.xml",
+        "tm_id": 32694,
+        "split_role": "test_unseen_hands",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy2609",
+        "name": "P.Oxy. XXXI 2609 (Christian Letter)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21165358,
+        "idp_rel_path": "DDbDP/32/32695.xml",
+        "tm_id": 32695,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy2785",
+        "name": "P.Oxy. XXXVI 2785 (Christian Letter of Introduction)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21165979,
+        "idp_rel_path": "DDbDP/32/32644.xml",
+        "tm_id": 32644,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
         "enabled": true
       },
       {
         "manuscript_id": "POxy3857",
-        "name": "P.Oxy. LVI 3857 (Christian Letter of Recommendation)",
+        "name": "P.Oxy. LVI 3857 (Christian Letter of Introduction)",
         "century": "4th c. CE",
-        "figshare_article_id": null,
-        "idp_rel_path": "DDB_EpiDoc_XML/p.oxy/p.oxy.56/p.oxy.56.3857.xml",
+        "figshare_article_id": 21176554,
+        "idp_rel_path": "DDbDP/33/33598.xml",
         "tm_id": 33598,
         "split_role": "train_val_seen",
-        "license_note": "DDbDP / papyri.info CC BY 3.0 (XML; pair with local/manual or Oxford SDS image if matched)",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4127",
+        "name": "P.Oxy. LXI 4127 (Christian Letter: Ptolemaeus to Thonius)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21177625,
+        "idp_rel_path": "DDbDP/33/33609.xml",
+        "tm_id": 33609,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4129",
+        "name": "P.Oxy. LXI 4129 (Christian Letter: Nomination to a Liturgy)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21177631,
+        "idp_rel_path": "DDbDP/21/21628.xml",
+        "tm_id": 21628,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
+        "enabled": true
+      },
+      {
+        "manuscript_id": "POxy4365",
+        "name": "P.Oxy. LXIII 4365 (Letter about Christian Books)",
+        "century": "4th c. CE",
+        "figshare_article_id": 21178549,
+        "idp_rel_path": "DDbDP/33/33683.xml",
+        "tm_id": 33683,
+        "split_role": "train_val_seen",
+        "license_note": "Oxford SDS / EES research use; DDbDP CC BY 3.0",
         "enabled": true
       }
     ]
